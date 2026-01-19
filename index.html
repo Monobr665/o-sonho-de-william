@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>O Sonho de William</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #000; color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden; touch-action: none;
+        }
+
+        #game-container {
+            position: relative; width: 100vw; height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            background: #000;
+        }
+
+        canvas {
+            image-rendering: pixelated; 
+            background: #0d0d0d;
+            max-width: 100%; max-height: 100%;
+        }
+
+        #rotate-warning {
+            position: absolute; inset: 0; background: #07070a;
+            display: none; flex-direction: column; justify-content: center;
+            align-items: center; z-index: 1000; text-align: center;
+            padding: 20px;
+        }
+
+        .phone-icon {
+            width: 50px; height: 90px;
+            border: 3px solid #fff; border-radius: 8px;
+            position: relative; margin-bottom: 30px;
+            animation: rotatePhone 2s infinite ease-in-out;
+        }
+        .phone-icon::after {
+            content: ''; position: absolute; bottom: 5px; left: 50%;
+            transform: translateX(-50%); width: 10px; height: 10px;
+            border: 2px solid #fff; border-radius: 50%;
+        }
+
+        @keyframes rotatePhone {
+            0% { transform: rotate(0deg); }
+            50% { transform: rotate(-90deg); }
+            100% { transform: rotate(-90deg); }
+        }
+
+        @media (orientation: portrait) {
+            #rotate-warning { display: flex; }
+        }
+
+        .screen {
+            position: absolute; inset: 0; background: #0a0a14;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; text-align: center;
+        }
+
+        .hidden { display: none !important; }
+
+        .btn-action {
+            background: #4834d4; border: 4px solid #fff; color: #fff;
+            padding: 15px 30px; font-family: 'Press Start 2P', cursive;
+            font-size: 1rem; cursor: pointer; margin-top: 15px;
+        }
+
+        .hud {
+            position: absolute; top: 10px; left: 10px; z-index: 50; pointer-events: none;
+        }
+        .bar-container { margin-bottom: 5px; }
+        .bar-label { font-size: 0.4rem; margin-bottom: 2px; }
+        .bar-bg { width: 120px; height: 10px; border: 2px solid #fff; background: #111; }
+        #sanity-fill { width: 100%; height: 100%; background: #2ecc71; transition: width 0.3s; }
+        #stamina-fill { width: 100%; height: 100%; background: #3498db; }
+
+        #controls {
+            position: absolute; bottom: 20px; width: 100%;
+            display: flex; justify-content: space-between; align-items: flex-end;
+            padding: 0 40px; z-index: 60; pointer-events: none; visibility: hidden;
+        }
+        
+        #joy-base {
+            width: 80px; height: 80px; background: rgba(255,255,255,0.1);
+            border-radius: 50%; position: relative; pointer-events: auto;
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        #joy-stick {
+            width: 30px; height: 30px; background: #fff; border-radius: 50%;
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        }
+
+        .m-btn {
+            width: 70px; height: 70px; border-radius: 50%; border: 3px solid #fff;
+            display: flex; align-items: center; justify-content: center; font-size: 0.7rem;
+            background: rgba(52, 152, 219, 0.2); pointer-events: auto;
+        }
+        .m-btn.active { background: #3498db; }
+    </style>
+</head>
+<body>
+
+    <div id="rotate-warning">
+        <div class="phone-icon"></div>
+        <p style="font-size: 0.7rem; line-height: 1.6;">GIRE O DISPOSITIVO PARA JOGAR</p>
+    </div>
+
+    <div id="game-container">
+        <div id="menu" class="screen">
+            <h1 style="font-size: 1.4rem;">WILLIAM</h1>
+            <p style="font-size:0.5rem; color:#aaa; padding:20px; line-height: 1.8;">
+                Encontre as 3 CHAVES douradas.<br>
+                Mantenha as sombras no foco da lanterna.<br>
+                (Ative o som para imersão total)
+            </p>
+            <button class="btn-action" onclick="startGame()">INICIAR</button>
+        </div>
+
+        <div id="death" class="screen hidden">
+            <h2 style="color:#e74c3c">O PESADELO VENCEU</h2>
+            <button class="btn-action" onclick="startGame()">TENTAR DE NOVO</button>
+        </div>
+
+        <div id="win" class="screen hidden">
+            <h2 style="color:#f1c40f">AMANHECEU...</h2>
+            <button class="btn-action" onclick="startGame()">RECOMEÇAR</button>
+        </div>
+
+        <div id="hud" class="hud hidden">
+            <div class="bar-container">
+                <div class="bar-label">SANIDADE</div>
+                <div class="bar-bg"><div id="sanity-fill"></div></div>
+            </div>
+            <div class="bar-container">
+                <div class="bar-label">VIGOR</div>
+                <div class="bar-bg"><div id="stamina-fill"></div></div>
+            </div>
+            <div id="key-txt" style="font-size:0.6rem; color:gold; margin-top:5px;">CHAVES: 0 / 3</div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="controls">
+            <div id="joy-base"><div id="joy-stick"></div></div>
+            <div id="sprint-btn" class="m-btn">CORRER</div>
+        </div>
+    </div>
+
+<script>
+    // --- AUDIO ENGINE ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSfx(freq, type, duration, vol) {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function playKeySfx() {
+        playSfx(880, 'sine', 0.1, 0.2);
+        setTimeout(() => playSfx(1320, 'sine', 0.2, 0.1), 100);
+    }
+
+    function playHealSfx() {
+        playSfx(440, 'triangle', 0.3, 0.1);
+        setTimeout(() => playSfx(660, 'triangle', 0.3, 0.1), 150);
+    }
+
+    function playKillSfx() {
+        const noise = audioCtx.createOscillator();
+        const noiseGain = audioCtx.createGain();
+        noise.type = 'sawtooth';
+        noise.frequency.setValueAtTime(150, audioCtx.currentTime);
+        noise.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.4);
+        noiseGain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        noiseGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.4);
+        noise.connect(noiseGain);
+        noiseGain.connect(audioCtx.destination);
+        noise.start();
+        noise.stop(audioCtx.currentTime + 0.4);
+    }
+
+    let musicOsc, musicGain;
+    function startMusic() {
+        if(musicOsc) return;
+        musicOsc = audioCtx.createOscillator();
+        musicGain = audioCtx.createGain();
+        musicOsc.type = 'sine';
+        musicOsc.frequency.setValueAtTime(60, audioCtx.currentTime);
+        musicGain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        musicOsc.connect(musicGain);
+        musicGain.connect(audioCtx.destination);
+        musicOsc.start();
+        
+        // Pulso da música
+        setInterval(() => {
+            if(state === 'PLAYING') {
+                const f = player.sanity < 30 ? 80 : 60;
+                musicOsc.frequency.exponentialRampToValueAtTime(f * 1.2, audioCtx.currentTime + 0.1);
+                musicOsc.frequency.exponentialRampToValueAtTime(f, audioCtx.currentTime + 0.5);
+            }
+        }, 1000);
+    }
+
+    let stepTimer = 0;
+    function playStepSfx() {
+        if(Date.now() - stepTimer > (player.sprint ? 250 : 450)) {
+            playSfx(100, 'square', 0.05, 0.02);
+            stepTimer = Date.now();
+        }
+    }
+
+    // --- GAME ENGINE ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const GW = 320, GH = 180;
+    canvas.width = GW; canvas.height = GH;
+
+    let state = 'MENU';
+    let maze = [];
+    let player = { 
+        x: 0, y: 0, 
+        baseSpeed: 1.1, speed: 1.1, 
+        sanity: 100, stamina: 100, keys: 0, 
+        angle: 0, exhaustion: false, sprint: false
+    };
+    let shadows = [];
+    let items = [];
+    let joy = { active: false, x: 0, y: 0 };
+    const input = {};
+
+    function initMaze() {
+        const size = 23;
+        maze = Array(size).fill().map(() => Array(size).fill(1));
+        const stack = [{x: 1, y: 1}];
+        maze[1][1] = 0;
+        
+        while(stack.length > 0) {
+            const curr = stack[stack.length-1];
+            const dirs = [{x:0,y:-2},{x:0,y:2},{x:-2,y:0},{x:2,y:0}].sort(() => Math.random()-0.5);
+            let moved = false;
+            for(let d of dirs) {
+                let nx = curr.x+d.x, ny = curr.y+d.y;
+                if(nx>0 && nx<size-1 && ny>0 && ny<size-1 && maze[ny][nx]===1) {
+                    maze[ny][nx] = 0;
+                    maze[curr.y+d.y/2][curr.x+d.x/2] = 0;
+                    stack.push({x:nx,y:ny});
+                    moved = true; break;
+                }
+            }
+            if(!moved) stack.pop();
+        }
+        
+        player.x = 24; player.y = 24;
+        shadows = []; items = [];
+        
+        const getFreePos = (minDist = 80) => {
+            let rx, ry, attempts = 0;
+            do {
+                rx = Math.floor(Math.random() * (size - 2)) + 1;
+                ry = Math.floor(Math.random() * (size - 2)) + 1;
+                attempts++;
+            } while ((maze[ry][rx] !== 0 || Math.hypot(rx*16 - player.x, ry*16 - player.y) < minDist) && attempts < 100);
+            return { x: rx * 16 + 8, y: ry * 16 + 8 };
+        };
+
+        for(let i=0; i<3; i++) items.push({ ...getFreePos(100), type: 'KEY' });
+        for(let i=0; i<4; i++) items.push({ ...getFreePos(60), type: 'PILL' });
+
+        for(let i=0; i < 6; i++) {
+            const p = getFreePos(90);
+            shadows.push({
+                x: p.x, y: p.y, 
+                speed: 0.5 + (Math.random() * 0.2),
+                evadeDir: Math.random() > 0.5 ? 1 : -1,
+                hp: 100,
+                beingHit: false
+            });
+        }
+    }
+
+    // Input Handling
+    window.onkeydown = e => { input[e.code] = true; if(e.code === 'ShiftLeft') player.sprint = true; };
+    window.onkeyup = e => { input[e.code] = false; if(e.code === 'ShiftLeft') player.sprint = false; };
+
+    const jBase = document.getElementById('joy-base'), jStick = document.getElementById('joy-stick');
+    const sBtn = document.getElementById('sprint-btn');
+
+    const handleTouch = e => {
+        if(!joy.active) return;
+        const r = jBase.getBoundingClientRect();
+        const t = e.touches ? e.touches[0] : e;
+        const dx = t.clientX - (r.left + r.width/2), dy = t.clientY - (r.top + r.height/2);
+        const dist = Math.min(Math.sqrt(dx*dx+dy*dy), 35);
+        const ang = Math.atan2(dy, dx);
+        joy.x = (Math.cos(ang) * dist) / 35; joy.y = (Math.sin(ang) * dist) / 35;
+        jStick.style.left = (50 + joy.x * 40) + '%'; jStick.style.top = (50 + joy.y * 40) + '%';
+    };
+
+    jBase.ontouchstart = e => { joy.active = true; handleTouch(e); };
+    window.ontouchmove = e => handleTouch(e);
+    window.ontouchend = () => { joy.active = false; joy.x = 0; joy.y = 0; jStick.style.left='50%'; jStick.style.top='50%'; };
+
+    sBtn.ontouchstart = e => { e.preventDefault(); player.sprint = true; sBtn.classList.add('active'); };
+    sBtn.ontouchend = () => { player.sprint = false; sBtn.classList.remove('active'); };
+
+    function isWall(nx, ny) {
+        const tx = Math.floor(nx / 16), ty = Math.floor(ny / 16);
+        return !maze[ty] || maze[ty][tx] === 1;
+    }
+
+    function canMove(nx, ny) {
+        const r = 3.5;
+        return !isWall(nx-r, ny-r) && !isWall(nx+r, ny-r) && !isWall(nx-r, ny+r) && !isWall(nx+r, ny+r);
+    }
+
+    function isVisible(x1, y1, x2, y2) {
+        const dist = Math.hypot(x2-x1, y2-y1);
+        const steps = Math.ceil(dist / 4);
+        for(let i=1; i<=steps; i++) {
+            const px = x1 + (x2-x1) * (i/steps);
+            const py = y1 + (y2-y1) * (i/steps);
+            if(isWall(px, py)) return false;
+        }
+        return true;
+    }
+
+    function update() {
+        if(state !== 'PLAYING') return;
+
+        // Stamina and Movement
+        const moving = (input['KeyW'] || input['KeyA'] || input['KeyS'] || input['KeyD'] || joy.active);
+        if(moving) playStepSfx();
+
+        if(player.sprint && moving && player.stamina > 0 && !player.exhaustion) {
+            player.speed = player.baseSpeed * 1.8;
+            player.stamina -= 0.8;
+            if(player.stamina <= 0) player.exhaustion = true;
+        } else {
+            player.speed = player.baseSpeed;
+            if(player.exhaustion) player.speed *= 0.6;
+            player.stamina = Math.min(100, player.stamina + 0.4);
+            if(player.stamina > 30) player.exhaustion = false;
+        }
+
+        let mx = 0, my = 0;
+        if(input['KeyW'] || input['ArrowUp']) my -= player.speed;
+        if(input['KeyS'] || input['ArrowDown']) my += player.speed;
+        if(input['KeyA'] || input['ArrowLeft']) mx -= player.speed;
+        if(input['KeyD'] || input['ArrowRight']) mx += player.speed;
+        if(joy.active) { mx = joy.x * player.speed; my = joy.y * player.speed; }
+
+        if(canMove(player.x + mx, player.y)) player.x += mx;
+        if(canMove(player.x, player.y + my)) player.y += my;
+
+        // Smart Foco Automático
+        let closestEnemy = null;
+        let minEnemyDist = 100;
+        shadows.forEach(s => {
+            const d = Math.hypot(s.x - player.x, s.y - player.y);
+            if(d < minEnemyDist && isVisible(player.x, player.y, s.x, s.y)) {
+                minEnemyDist = d;
+                closestEnemy = s;
+            }
+        });
+
+        if(closestEnemy) {
+            const target = Math.atan2(closestEnemy.y - player.y, closestEnemy.x - player.x);
+            let diff = target - player.angle;
+            while(diff < -Math.PI) diff += Math.PI * 2;
+            while(diff > Math.PI) diff -= Math.PI * 2;
+            player.angle += diff * 0.15;
+            // Som da lanterna "queimando"
+            if(Math.abs(diff) < 0.4) playSfx(200 + Math.random()*50, 'sawtooth', 0.02, 0.01);
+        } else if(mx !== 0 || my !== 0) {
+            const target = Math.atan2(my, mx);
+            let diff = target - player.angle;
+            while(diff < -Math.PI) diff += Math.PI * 2;
+            while(diff > Math.PI) diff -= Math.PI * 2;
+            player.angle += diff * 0.1;
+        }
+
+        // Shadows update
+        for(let i = shadows.length - 1; i >= 0; i--) {
+            const s = shadows[i];
+            const dist = Math.hypot(player.x - s.x, player.y - s.y);
+            const angToS = Math.atan2(s.y - player.y, s.x - player.x);
+            let diffAng = Math.abs(player.angle - angToS);
+            while(diffAng > Math.PI) diffAng = Math.PI * 2 - diffAng;
+            
+            const inLight = diffAng < 0.45 && dist < 110 && isVisible(player.x, player.y, s.x, s.y);
+            s.beingHit = inLight;
+
+            const moveAng = Math.atan2(player.y - s.y, player.x - s.x);
+            let vx = Math.cos(moveAng) * s.speed;
+            let vy = Math.sin(moveAng) * s.speed;
+            
+            if(inLight) {
+                s.hp -= 1.6;
+                const escapeAng = moveAng + (Math.PI/2 * s.evadeDir);
+                vx = Math.cos(escapeAng) * (s.speed * 2) - Math.cos(moveAng) * 0.5;
+                vy = Math.sin(escapeAng) * (s.speed * 2) - Math.sin(moveAng) * 0.5;
+                if(isWall(s.x + vx*4, s.y + vy*4)) s.evadeDir *= -1;
+            }
+
+            if(!isWall(s.x + vx, s.y)) s.x += vx;
+            if(!isWall(s.x, s.y + vy)) s.y += vy;
+            if(dist < 10) player.sanity -= 0.6;
+
+            if(s.hp <= 0) {
+                shadows.splice(i, 1);
+                playKillSfx();
+            }
+        }
+
+        // Items update
+        for(let i = items.length - 1; i >= 0; i--) {
+            const it = items[i];
+            if(Math.hypot(player.x - it.x, player.y - it.y) < 12) {
+                if(it.type === 'KEY') {
+                    player.keys++;
+                    playKeySfx();
+                    if(player.keys >= 3) { 
+                        state = 'WIN'; 
+                        document.getElementById('win').classList.remove('hidden');
+                        document.getElementById('controls').style.visibility = 'hidden';
+                    }
+                } else { 
+                    player.sanity = Math.min(100, player.sanity + 30); 
+                    playHealSfx();
+                }
+                items.splice(i, 1);
+            }
+        }
+
+        if(player.sanity <= 0) { 
+            state = 'DEATH'; 
+            document.getElementById('death').classList.remove('hidden'); 
+            document.getElementById('controls').style.visibility = 'hidden';
+        }
+        
+        document.getElementById('sanity-fill').style.width = player.sanity + "%";
+        document.getElementById('stamina-fill').style.width = player.stamina + "%";
+        document.getElementById('key-txt').innerText = `CHAVES: ${player.keys} / 3`;
+    }
+
+    function draw() {
+        ctx.fillStyle = '#060606'; ctx.fillRect(0,0,GW,GH);
+        if(state !== 'PLAYING') return;
+
+        ctx.save();
+        ctx.translate(GW/2-player.x, GH/2-player.y);
+
+        ctx.fillStyle = '#1a1a1a';
+        for(let y=0; y<maze.length; y++) {
+            for(let x=0; x<maze[0].length; x++) {
+                if(maze[y][x] === 1) ctx.fillRect(x*16, y*16, 16, 16);
+            }
+        }
+
+        shadows.forEach(s => {
+            ctx.fillStyle = s.beingHit ? '#fff' : '#000';
+            ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7); ctx.fill();
+            if(!s.beingHit) {
+                ctx.fillStyle = 'red';
+                ctx.fillRect(s.x-2, s.y-2, 1.5, 1.5); ctx.fillRect(s.x+1, s.y-2, 1.5, 1.5);
+            }
+        });
+
+        items.forEach(it => {
+            if(it.type === 'KEY') {
+                ctx.fillStyle = 'gold';
+                ctx.beginPath(); ctx.arc(it.x, it.y, 4, 0, 7); ctx.fill();
+            } else {
+                ctx.fillStyle = '#f22';
+                ctx.beginPath(); ctx.arc(it.x, it.y, 3, 0, 7); ctx.fill();
+            }
+        });
+
+        ctx.fillStyle = player.exhaustion ? '#555' : '#ffda79'; 
+        ctx.fillRect(player.x-3, player.y-8, 6, 6); 
+        ctx.fillStyle = '#33d9b2'; ctx.fillRect(player.x-3, player.y-2, 6, 6);
+
+        ctx.restore();
+
+        // Lighting
+        ctx.save();
+        ctx.translate(GW/2, GH/2);
+        ctx.rotate(player.angle);
+        let beamRange = 110;
+        for(let d=0; d<110; d+=4) {
+            if(isWall(player.x + Math.cos(player.angle)*d, player.y + Math.sin(player.angle)*d)) {
+                beamRange = d; break;
+            }
+        }
+        const g = ctx.createRadialGradient(0,0, 5, beamRange, 0, beamRange+20);
+        g.addColorStop(0, 'rgba(255, 255, 220, 0.6)');
+        g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(0,0); ctx.arc(0,0, beamRange, -0.5, 0.5); ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        const v = ctx.createRadialGradient(GW/2, GH/2, 30, GW/2, GH/2, 120);
+        v.addColorStop(0, 'transparent'); v.addColorStop(1, 'rgba(0,0,0,0.85)');
+        ctx.fillStyle = v; ctx.fillRect(0,0,GW,GH);
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+
+    function startGame() {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        startMusic();
+
+        const elem = document.documentElement;
+        if (elem.requestFullscreen) elem.requestFullscreen().catch(() => {});
+        else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen().catch(() => {});
+
+        document.getElementById('menu').classList.add('hidden');
+        document.getElementById('death').classList.add('hidden');
+        document.getElementById('win').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('controls').style.visibility = 'visible';
+        
+        player.sanity = 100; player.stamina = 100; player.keys = 0;
+        state = 'PLAYING';
+        initMaze();
+    }
+
+    loop();
+</script>
+</body>
+</html>
